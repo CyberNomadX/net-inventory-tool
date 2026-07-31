@@ -39,6 +39,20 @@ class InventoryTests(unittest.TestCase):
         self.assertEqual(result, 2)
         self.assertIn("--allow-large", stderr.getvalue())
 
+    def test_named_network_option_is_normalized(self):
+        args = main.build_parser().parse_args(["--network", "10.20.30.42/24"])
+        self.assertEqual(str(main.configured_network(args)), "10.20.30.0/24")
+
+    @patch.dict("os.environ", {"NETWORK_INVENTORY_CIDR": "172.16.8.0/28"})
+    def test_network_can_be_configured_by_environment(self):
+        args = main.build_parser().parse_args([])
+        self.assertEqual(str(main.configured_network(args)), "172.16.8.0/28")
+
+    def test_rejects_two_network_arguments(self):
+        args = main.build_parser().parse_args(["192.168.1.0/24", "--network", "10.0.0.0/24"])
+        with self.assertRaisesRegex(ValueError, "either with --network or positionally"):
+            main.configured_network(args)
+
 
 if __name__ == "__main__":
     unittest.main()

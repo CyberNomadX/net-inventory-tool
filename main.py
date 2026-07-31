@@ -15,7 +15,7 @@ import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass
-from typing import Iterable, Sequence, TextIO
+from typing import Iterable, Optional, Sequence, TextIO
 
 
 MAC_RE = re.compile(r"(?i)(?:[0-9a-f]{2}[:-]){5}[0-9a-f]{2}")
@@ -163,7 +163,10 @@ def write_inventory(hosts: Iterable[Host], output_format: str, stream: TextIO) -
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Inventory devices visible on a local IPv4 network.")
-    parser.add_argument("network", nargs="?", help="IPv4 CIDR to scan (default: local address /24)")
+    parser.add_argument("target", nargs="?", metavar="NETWORK",
+                        help="IPv4 CIDR to scan (legacy positional form)")
+    parser.add_argument("-n", "--network", metavar="CIDR",
+                        help="IPv4 network to scan, for example 192.168.1.0/24")
     parser.add_argument("--timeout", type=float, default=0.5, help="ping timeout in seconds (default: 0.5)")
     parser.add_argument("--workers", type=int, default=64, help="maximum concurrent operations (default: 64)")
     parser.add_argument("--format", choices=("table", "json", "csv"), default="table")
@@ -174,12 +177,23 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def main(argv: Sequence[str] | None = None) -> int:
+def configured_network(args: argparse.Namespace) -> ipaddress.IPv4Network:
+    """Select the CLI, environment, or automatically detected scan network."""
+    if args.network and args.target:
+        raise ValueError("specify the network either with --network or positionally, not both")
+    value = args.network or args.target or os.environ.get("NETWORK_INVENTORY_CIDR")
+    if not value:
+        return default_network()
+    network = ipaddress.ip_network(value, strict=False)
+    if not isinstance(network, ipaddress.IPv4Network):
+        raise ValueError("only IPv4 networks are supported")
+    return network
+
+
+def main(argv: Optional[Sequence[str]] = None) -> int:
     args = build_parser().parse_args(argv)
     try:
-        network = ipaddress.ip_network(args.network, strict=False) if args.network else default_network()
-        if not isinstance(network, ipaddress.IPv4Network):
-            raise ValueError("only IPv4 networks are supported")
+        network = configured_network(args)
         if args.timeout <= 0 or not 1 <= args.workers <= 1024:
             raise ValueError("timeout must be positive and workers must be between 1 and 1024")
         if network.num_addresses > 4096 and not args.allow_large:

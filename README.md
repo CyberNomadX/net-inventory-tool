@@ -16,16 +16,32 @@ Scan the automatically detected local `/24`:
 python3 main.py
 ```
 
-Scan a specific subnet and return JSON:
+Define a specific subnet with `--network` (or `-n`) and return JSON:
 
 ```bash
-python3 main.py 192.168.1.0/24 --format json --output inventory.json
+python3 main.py --network 192.168.1.0/24 --format json --output inventory.json
 ```
+
+The network must use CIDR notation. For example, `/24` checks the usable addresses in
+`192.168.1.0` through `192.168.1.255`, while `/28` checks a smaller block. A host
+address is accepted too—the tool normalizes `192.168.1.42/24` to `192.168.1.0/24`.
+The original positional form (`python3 main.py 192.168.1.0/24`) remains supported.
+
+To configure a default network for repeated use, set `NETWORK_INVENTORY_CIDR`:
+
+```bash
+export NETWORK_INVENTORY_CIDR=10.20.30.0/24
+python3 main.py
+```
+
+An explicit `--network` value takes precedence over the environment variable. If no
+network is supplied by either method, the tool detects the local IPv4 address and
+scans its `/24`.
 
 Only report entries already in the neighbor cache, without reverse DNS:
 
 ```bash
-python3 main.py 192.168.1.0/24 --passive --no-resolve
+python3 main.py --network 192.168.1.0/24 --passive --no-resolve
 ```
 
 Run `python3 main.py --help` for all options. Scans are restricted to 4,096 addresses by default as a safety measure; explicitly pass `--allow-large` to scan a larger CIDR. Only scan networks you own or are authorized to test.
